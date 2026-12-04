@@ -13,6 +13,23 @@ CtrlLookup 是一个 Windows 托盘工具。按住 `Ctrl` 选中文字，浮窗�
 
 构建会先运行自动化测试，再发布应用。如需移动程序，请复制整个 `dist\CtrlLookup` 目录，不要只复制 `.exe`。从旧版 `SelectionPreview.exe` 升级时，请先从托盘退出旧版；已安装的词库可以直接使用。
 
+### macOS 快速开始
+
+macOS 版本基于原生 Swift / AppKit（`macos/`），支持 macOS 13 及以上系统（Apple Silicon / Intel）：
+
+```bash
+# 仅构建打包到 dist/CtrlLookup.app
+./build-mac.sh
+
+# 一键构建、测试并安装/覆盖更新到 /Applications/CtrlLookup.app（加 --open 可安装后自动启动）
+./install-mac.sh --open
+```
+
+- 首次划词需要在 **系统设置 → 隐私与安全性 → 辅助功能** 中允许 `CtrlLookup`（仅通过 macOS Accessibility API 读取选区，不读写剪贴板、不模拟按键）。
+- 快捷键：macOS 仅使用左/右 **`Option`** 键（已移除 `Control` 触发，彻底避免与系统右键菜单冲突）。选中文字后按住 `Option` 键（或在拖选松手前按住 `Option`）即可弹出浮窗，松开即收起；默认执行**英语矫正与润色**，可在顶部菜单栏 `CL` 菜单中切换为**查词与翻译**。
+- 离线词典安装：运行 `./setup-dictionary-mac.sh`（加 `--force` 覆盖），词库存放在 `~/Library/Application Support/SelectionPreview/`。
+- LLM 配置与查词记录位于 `~/Library/Application Support/CtrlLookup/llm.json` 与 `lookup-history.txt`（同样支持 `CTRLLOOKUP_LLM_*` 环境变量覆盖）。
+
 ## 划词预览
 
 - 拖选或双击选词时按住左或右 `Ctrl`。拖选可以先按下鼠标，再在松开前按下 `Ctrl`。也支持 `Shift` + 单击扩选、`Ctrl+Shift` + 方向键扩选和 `Ctrl+A`。拖动结束或连续按键停顿后才显示预览；如果应用支持三击选行，第三击松开后会更新预览。
