@@ -60,9 +60,9 @@ macOS 版本基于原生 Swift / AppKit（`macos/`），支持 macOS 13 及以�
 
 ```json
 {
-  "endpoint": "https://api.openai.com/v1/chat/completions",
-  "model": "gpt-4o-mini",
-  "apiKey": "your-key"
+  "endpoint": "https://api.deepseek.com/chat/completions",
+  "model": "deepseek-flash",
+  "apiKey": "your-deepseek-api-key"
 }
 ```
 
