@@ -66,6 +66,63 @@ var cases = new (string Name, Action Run)[]
         }
         finally { Registry.CurrentUser.DeleteSubKeyTree(path, throwOnMissingSubKey: false); }
     }),
+    ("spelling diffs mark swapped letters, missing letters, extra letters and replacements", () =>
+    {
+        Equal(new SpellingEdit(3, 2, 3, 2), SpellingDiff.FindEdits("recieve", "receive").Single());
+        Equal(new SpellingEdit(1, 2, 1, 2), SpellingDiff.FindEdits("teh", "the").Single());
+        Equal(new SpellingEdit(5, 0, 5, 1), SpellingDiff.FindEdits("accomodate", "accommodate").Single());
+        Equal(new SpellingEdit(4, 1, 4, 0), SpellingDiff.FindEdits("helllo", "hello").Single());
+        Equal(new SpellingEdit(5, 1, 5, 1), SpellingDiff.FindEdits("definately", "definitely").Single());
+        Equal(new SpellingEdit(7, 0, 7, 1), SpellingDiff.FindEdits("receive", "received").Single());
+        Equal(new SpellingEdit(7, 1, 7, 0), SpellingDiff.FindEdits("received", "receive").Single());
+        Equal(0, SpellingDiff.FindEdits("receive", "receive").Count);
+        Equal(0, SpellingDiff.FindEdits(new string('a', 49), "word").Count);
+    }),
+    ("spelling edit ranges reconstruct both words without changing matching letters", () =>
+    {
+        foreach (var (before, after) in new[] { ("recieve", "receive"), ("adress", "address"),
+            ("mispeling", "misspelling"), ("wierd", "weird"), ("commmit", "commit"),
+            ("don't", "don’t"), ("ABC", "abc"), ("a", ""), ("", "a"), ("abc", "xyz"),
+            ("well-knwon", "well-known"), ("banana", "bandana") })
+        {
+            var originalCursor = 0;
+            var revisedCursor = 0;
+            var reconstructed = new StringBuilder();
+            foreach (var edit in SpellingDiff.FindEdits(before, after))
+            {
+                var unchanged = before[originalCursor..edit.OriginalStart];
+                Equal(unchanged, after[revisedCursor..edit.RevisedStart]);
+                reconstructed.Append(unchanged).Append(after.AsSpan(edit.RevisedStart, edit.RevisedLength));
+                originalCursor = edit.OriginalStart + edit.OriginalLength;
+                revisedCursor = edit.RevisedStart + edit.RevisedLength;
+            }
+            Equal(before[originalCursor..], after[revisedCursor..]);
+            Equal(after, reconstructed.Append(before[originalCursor..]).ToString());
+        }
+    }),
+    ("spelling results retain case, ignore punctuation and rank unique word candidates", () =>
+    {
+        var result = SpellingResult.FromReply("  (Recieve!) ", "Receive\nreceive\nreceiver\nRecieve\nThis is an explanation.");
+        Equal("Recieve", result.Original);
+        Equal(SpellingState.Suggestions, result.State);
+        Equal("Receive|receiver", string.Join('|', result.Suggestions.Select(s => s.Word)));
+        Equal(new SpellingEdit(3, 2, 3, 2), result.Suggestions[0].Edits.Single());
+        Equal(5, SpellingResult.FromReply("recieve", "receive\nreceiver\nreceived\nreceives\nreceiving\nreceipt").Suggestions.Count);
+        Equal("Don’t", SpellingResult.Checking("“Don’t”").Original);
+    }),
+    ("spelling status separates correct words from unavailable or unconfigured checks", () =>
+    {
+        Equal(SpellingState.Checking, SpellingResult.Checking("recieve").State);
+        foreach (var reply in new[] { "Spelling looks correct.", " SPELLING LOOKS CORRECT ", "receive" })
+            Equal(SpellingState.Correct, SpellingResult.FromReply("receive", reply).State);
+        foreach (var reply in new string?[] { null, "", " \n", "Try a different spelling.", "1234" })
+        {
+            var result = SpellingResult.FromReply("recieve", reply);
+            Equal(SpellingState.Unavailable, result.State);
+            Equal(0, result.Suggestions.Count);
+        }
+        Equal(SpellingState.NotConfigured, SpellingResult.FromReply("recieve", null, configured: false).State);
+    }),
     ("dictionary eligibility accepts one word and preserves internal punctuation", () =>
     {
         Equal("week", EnglishHeadword.FromSelection("  (WEEK.)\r\n"));

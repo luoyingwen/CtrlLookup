@@ -17,6 +17,7 @@ public partial class PreviewWindow : Window
     private static readonly SolidColorBrush EditHighlight = Brush(0xFF, 0xEB, 0xAD);
     private readonly nint _hwnd;
     private CardPlacement? _placement;
+    private string _originalText = string.Empty;
 
     public PreviewWindow()
     {
@@ -51,7 +52,10 @@ public partial class PreviewWindow : Window
         Card.Background = highContrast ? SystemColors.WindowBrush : Paper;
         Card.BorderBrush = highContrast ? SystemColors.WindowTextBrush : Edge;
         Body.Foreground = highContrast ? SystemColors.WindowTextBrush : Ink;
-        Body.Text = snapshot.Text;
+        _originalText = snapshot.Text;
+        if (probe.Mode == SelectionMode.Writing && WritingQuery.FromSelection(snapshot.Text) is { Task: WritingTask.Spelling })
+            ShowSpelling(SpellingResult.Checking(snapshot.Text));
+        else Body.Text = snapshot.Text;
         var card = new CardPlacement(work, anchor, scale);
         var placement = Measure(card);
         if (!Move(placement)) return false;
@@ -64,8 +68,10 @@ public partial class PreviewWindow : Window
     internal void ShowResult(EnrichmentResult result, SelectionMode mode)
     {
         if (!IsVisible || _placement is not { } card) return;
-        var original = Body.Text;
-        if (mode == SelectionMode.Writing)
+        var original = _originalText;
+        if (mode == SelectionMode.Writing && result.Spelling is { } spelling)
+            ShowSpelling(spelling);
+        else if (mode == SelectionMode.Writing)
         {
             // A long original can fill the card, leaving no space for the edited text below it.
             if (result.Edits is { Count: > 0 } edits) ShowPolishedText(result.Text, edits);
@@ -80,6 +86,67 @@ public partial class PreviewWindow : Window
         }
         // Reuse the current monitor and anchor without hiding or re-showing the window.
         if (!Move(Measure(card))) Body.Text = original;
+    }
+
+    private void ShowSpelling(SpellingResult result)
+    {
+        Body.Inlines.Clear();
+        if (result.State == SpellingState.Suggestions && result.Suggestions.Count > 0)
+        {
+            Body.Inlines.Add(new Run("Suggested spelling") { FontSize = 12 });
+            Body.Inlines.Add(new LineBreak());
+            var primary = result.Suggestions[0];
+            AddSpellingWord(result.Original, primary.Edits, original: true, fontSize: 16);
+            Body.Inlines.Add(new Run(" → ") { FontSize = 16 });
+            AddSpellingWord(primary.Word, primary.Edits, original: false, fontSize: 16);
+            if (result.Suggestions.Count > 1)
+            {
+                Body.Inlines.Add(new LineBreak());
+                Body.Inlines.Add(new Run("Other suggestions") { FontSize = 12 });
+                foreach (var suggestion in result.Suggestions.Skip(1))
+                {
+                    Body.Inlines.Add(new LineBreak());
+                    AddSpellingWord(suggestion.Word, suggestion.Edits, original: false, fontSize: 14);
+                }
+            }
+            return;
+        }
+
+        Body.Inlines.Add(new Run(result.Original) { FontWeight = FontWeights.SemiBold });
+        Body.Inlines.Add(new LineBreak());
+        Body.Inlines.Add(new Run(result.State switch
+        {
+            SpellingState.Checking => "Checking spelling…",
+            SpellingState.Correct => SpellingResult.CorrectMessage,
+            SpellingState.NotConfigured => "Configure an LLM to check spelling.",
+            _ => "Couldn’t check spelling. Try again."
+        }));
+    }
+
+    private void AddSpellingWord(string word, IReadOnlyList<SpellingEdit> edits, bool original, double fontSize)
+    {
+        var cursor = 0;
+        foreach (var edit in edits)
+        {
+            var start = original ? edit.OriginalStart : edit.RevisedStart;
+            var length = original ? edit.OriginalLength : edit.RevisedLength;
+            if (cursor < start) Body.Inlines.Add(new Run(word[cursor..start]) { FontSize = fontSize });
+            if (length > 0)
+            {
+                var changed = new Run(word.Substring(start, length)) { FontSize = fontSize };
+                if (original)
+                    changed.TextDecorations = edit.RevisedLength == 0 ? TextDecorations.Strikethrough : TextDecorations.Underline;
+                else
+                {
+                    changed.FontWeight = FontWeights.SemiBold;
+                    if (SystemParameters.HighContrast) changed.TextDecorations = TextDecorations.Underline;
+                    else changed.Background = EditHighlight;
+                }
+                Body.Inlines.Add(changed);
+            }
+            cursor = start + length;
+        }
+        if (cursor < word.Length) Body.Inlines.Add(new Run(word[cursor..]) { FontSize = fontSize });
     }
 
     private void ShowPolishedText(string text, IReadOnlyList<PolishEdit> edits)
@@ -127,8 +194,9 @@ public partial class PreviewWindow : Window
     internal void Clear()
     {
         _placement = null;
+        _originalText = string.Empty;
         if (IsVisible) Hide();
-        if (Body.Text.Length > 0) Body.Text = string.Empty;
+        Body.Inlines.Clear();
     }
 
     private bool Move(PixelRect rect) => Native.SetWindowPos(_hwnd, new nint(-1), rect.Left, rect.Top,

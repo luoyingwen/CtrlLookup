@@ -5,7 +5,9 @@ public static class EnglishHeadword
     private const int MaximumLength = 48;
     private static readonly char[] SurroundingPunctuation = ".,!?;:()[]{}\"'‘’“”，。！？；：".ToCharArray();
 
-    public static string? FromSelection(string text) => Normalize(text.Trim().Trim(SurroundingPunctuation).Trim());
+    public static string TrimSelection(string text) => text.Trim().Trim(SurroundingPunctuation).Trim();
+
+    public static string? FromSelection(string text) => Normalize(TrimSelection(text));
 
     public static string? Normalize(string token)
     {
