@@ -12,13 +12,16 @@ public sealed class SelectionModifiers(ModifierKey held)
     public bool Shift => (held & (ModifierKey.LeftShift | ModifierKey.RightShift)) != 0;
     public bool Control => (held & (ModifierKey.LeftControl | ModifierKey.RightControl)) != 0;
     public bool Alt => (held & (ModifierKey.LeftAlt | ModifierKey.RightAlt)) != 0;
+    public bool Windows => (held & (ModifierKey.LeftWindows | ModifierKey.RightWindows)) != 0;
 
-    public SelectionMode ActiveMode(bool liveControl, bool liveAlt) => (liveControl, liveAlt) switch
-    {
-        (true, false) when Control => SelectionMode.Lookup,
-        (false, true) when Alt => SelectionMode.Writing,
-        _ => SelectionMode.None // Suppress Ctrl+Alt (including AltGr), even if raw input is queued.
-    };
+    public SelectionMode ActiveMode(bool liveControl, bool liveShift, bool liveAlternate) =>
+        (liveControl, liveShift, liveAlternate) switch
+        {
+            // Ctrl takes precedence so Ctrl+Shift selection still works for lookup.
+            (true, _, false) when Control => SelectionMode.Lookup,
+            (false, true, false) when Shift => SelectionMode.Writing,
+            _ => SelectionMode.None // Alt (including AltGr) and Win shortcuts are not activation gestures.
+        };
 
     public KeyAction? OnPacket(ushort key, ushort scanCode, ushort flags)
     {
@@ -41,7 +44,6 @@ public sealed class SelectionModifiers(ModifierKey held)
             return null;
         }
         if (released) return null;
-        var alternate = Alt || (held & (ModifierKey.LeftWindows | ModifierKey.RightWindows)) != 0;
-        return SelectionKeys.Classify(key, Shift, Control, alternate);
+        return SelectionKeys.Classify(key, Shift, Control, Alt || Windows);
     }
 }

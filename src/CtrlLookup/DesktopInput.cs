@@ -25,7 +25,8 @@ internal sealed class DesktopInput : IDisposable
 
     // Also check the live state so a missed key-up (e.g. when leaving the desktop) cannot leave the gate open.
     public SelectionMode Mode => !_registered ? SelectionMode.None : _modifiers.ActiveMode(
-        Native.Down(0xA2) || Native.Down(0xA3), Native.Down(0xA4) || Native.Down(0xA5));
+        Native.Down(0xA2) || Native.Down(0xA3), Native.Down(0xA0) || Native.Down(0xA1),
+        Native.Down(0xA4) || Native.Down(0xA5) || Native.Down(0x5B) || Native.Down(0x5C));
 
     public DesktopInput()
     {
@@ -77,9 +78,9 @@ internal sealed class DesktopInput : IDisposable
         if (data.Type == 0 && read >= 48) OnMouse(data.MouseButtons);
         if (data.Type == 1 && data.VirtualKey is > 0 and < 255)
         {
-            var before = (_modifiers.Control, _modifiers.Alt);
+            var before = (_modifiers.Control, _modifiers.Shift, _modifiers.Alt, _modifiers.Windows);
             var action = _modifiers.OnPacket(data.VirtualKey, data.ScanCode, data.KeyFlags);
-            if (before != (_modifiers.Control, _modifiers.Alt)) ActivationChanged?.Invoke();
+            if (before != (_modifiers.Control, _modifiers.Shift, _modifiers.Alt, _modifiers.Windows)) ActivationChanged?.Invoke();
             if (action is { } key) Key?.Invoke(key);
         }
         return 0; // Leave normal WM_INPUT cleanup to the window procedure.

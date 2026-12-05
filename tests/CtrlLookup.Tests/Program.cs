@@ -910,25 +910,27 @@ var cases = new (string Name, Action Run)[]
         keys.OnPacket(0x12, 0, 2);
         Equal<KeyAction?>(KeyAction.Dismiss, keys.OnPacket(0x25, 0, 0));
     }),
-    ("either Alt activates writing, but Ctrl+Alt and missed releases do not", () =>
+    ("either Shift activates writing, Ctrl takes precedence, and Alt or Win block activation", () =>
     {
         var keys = new SelectionModifiers(0);
-        Equal(SelectionMode.None, keys.ActiveMode(false, true)); // Waiting for the raw Alt down packet.
-        keys.OnPacket(0x12, 0x38, 0); // Left Alt.
-        Equal(SelectionMode.Writing, keys.ActiveMode(false, true));
-        keys.OnPacket(0x12, 0x38, 2); // Right Alt.
-        keys.OnPacket(0x12, 0x38, 1); // Release Left Alt first.
-        Equal(SelectionMode.Writing, keys.ActiveMode(false, true));
-        Equal(SelectionMode.None, keys.ActiveMode(false, false)); // Physical key-up before the packet arrives.
-        Equal(SelectionMode.None, keys.ActiveMode(true, true)); // Ctrl is already physically down.
+        Equal(SelectionMode.None, keys.ActiveMode(false, true, false)); // Raw Shift down has not arrived yet.
+        keys.OnPacket(0x10, 0x2A, 0); // Left Shift.
+        Equal(SelectionMode.Writing, keys.ActiveMode(false, true, false));
+        keys.OnPacket(0x10, 0x36, 0); // Right Shift.
+        keys.OnPacket(0x10, 0x2A, 1);
+        Equal(SelectionMode.Writing, keys.ActiveMode(false, true, false));
+        Equal(SelectionMode.None, keys.ActiveMode(false, false, false)); // Physical key-up before its packet.
+        Equal(SelectionMode.None, keys.ActiveMode(true, true, false)); // Physical Ctrl down before its packet.
         keys.OnPacket(0x11, 0x1D, 0);
-        Equal(SelectionMode.None, keys.ActiveMode(true, true));
-        keys.OnPacket(0x12, 0x38, 3);
-        Equal(SelectionMode.Lookup, keys.ActiveMode(true, false));
+        Equal(SelectionMode.Lookup, keys.ActiveMode(true, true, false));
+        Equal(SelectionMode.None, keys.ActiveMode(true, true, true));
+        keys.OnPacket(0x10, 0x36, 1);
+        Equal(SelectionMode.Lookup, keys.ActiveMode(true, false, false));
         keys.OnPacket(0x11, 0x1D, 1);
-        Equal(SelectionMode.None, keys.ActiveMode(false, false));
+        keys.OnPacket(0x12, 0x38, 0);
+        Equal(SelectionMode.None, keys.ActiveMode(false, false, true));
     }),
-    ("Alt qualifies a drag at release and switching modes invalidates pending results", () =>
+    ("Shift during a drag activates writing; switching or releasing cancels results", () =>
     {
         var cycle = Cycle(SelectionMode.None);
         cycle.LeftDown(1, new(10, 10), false, 0);
@@ -938,25 +940,30 @@ var cases = new (string Name, Action Run)[]
         Equal(SelectionMode.Writing, writing.Mode);
         Equal(true, cycle.Complete(writing, true, 50));
         Equal(true, cycle.CanEnrich(writing));
-
-        cycle.SetMode(SelectionMode.Lookup);
+        cycle.SetMode(SelectionMode.None);
         Equal(false, cycle.Visible);
         Equal(false, cycle.CanEnrich(writing));
+
+        cycle.SetMode(SelectionMode.Lookup);
         var lookup = KeyProbe(cycle, 100);
         Equal(SelectionMode.Lookup, lookup.Mode);
         cycle.SetMode(SelectionMode.Writing);
         Equal(false, cycle.Complete(lookup, true, 160));
-        cycle.KeyDown(KeyAction.Selection, 200);
-        Equal<Probe?>(null, cycle.Advance(260)); // Alt does not commandeer keyboard shortcuts.
-
+    }),
+    ("writing ignores pre-held Shift drags, Shift clicks and keyboard selection", () =>
+    {
+        var cycle = Cycle(SelectionMode.Writing);
+        cycle.LeftDown(1, new(10, 10), true, 0);
+        cycle.LeftUp(new(30, 10), 10);
+        Equal<Probe?>(null, cycle.Advance(60));
+        cycle.LeftDown(1, new(10, 10), true, 100);
+        cycle.LeftUp(new(10, 10), 110);
+        Equal<Probe?>(null, cycle.Advance(160));
+        Click(cycle, 200, new(10, 10));
         Click(cycle, 300, new(10, 10));
-        Click(cycle, 400, new(10, 10));
-        var doubleClick = cycle.Advance(452)!.Value;
-        Equal(SelectionMode.Writing, doubleClick.Mode);
-        Equal(true, cycle.Complete(doubleClick, true, 470));
-        cycle.SetMode(SelectionMode.None);
-        Equal(false, cycle.Visible);
-        Equal(false, cycle.CanEnrich(doubleClick));
+        Equal<Probe?>(null, cycle.Advance(360));
+        cycle.KeyDown(KeyAction.Selection, 400);
+        Equal<Probe?>(null, cycle.Advance(460));
     }),
     ("preview stays visible while Ctrl is held and hides as soon as it is released", () =>
     {
