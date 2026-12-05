@@ -1,7 +1,9 @@
 using System;
 using System.ComponentModel;
 using System.Drawing;
+using System.IO;
 using System.Reflection;
+using System.Security;
 using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
@@ -26,6 +28,8 @@ public partial class App : System.Windows.Application
     private Forms.NotifyIcon? _tray;
     private Forms.ContextMenuStrip? _menu;
     private Forms.ToolStripMenuItem? _toggle;
+    private Forms.ToolStripMenuItem? _startupToggle;
+    private StartupRegistration? _startup;
     private Icon? _icon;
     private bool _active;
     private long _readerGeneration;
@@ -78,11 +82,49 @@ public partial class App : System.Windows.Application
         _menu = new Forms.ContextMenuStrip();
         _toggle = new Forms.ToolStripMenuItem("恢复划词", null, (_, _) => SetActive(!_active));
         _menu.Items.Add(_toggle);
+        _startupToggle = new Forms.ToolStripMenuItem("开机自启", null, (_, _) => ToggleStartup());
+        _menu.Items.Add(_startupToggle);
         _menu.Items.Add(new Forms.ToolStripMenuItem("诊断日志…", null, (_, _) => ShowDiagnosticLog()));
         _menu.Items.Add(new Forms.ToolStripSeparator());
         _menu.Items.Add(new Forms.ToolStripMenuItem("退出", null, (_, _) => Shutdown()));
         _tray = new Forms.NotifyIcon { Icon = _icon, ContextMenuStrip = _menu, Text = AppName, Visible = true };
+        _menu.Opening += (_, _) => RefreshStartup();
+        RefreshStartup();
         SetActive(true);
+    }
+
+    private void RefreshStartup()
+    {
+        try
+        {
+            _startup ??= new StartupRegistration(Environment.ProcessPath
+                ?? throw new InvalidOperationException("Process path unavailable."), Assembly.GetExecutingAssembly().Location);
+            _startupToggle!.Checked = _startup.IsEnabled;
+            _startupToggle.Enabled = true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or InvalidOperationException)
+        {
+            _startupToggle!.Checked = false;
+            _startupToggle.Enabled = false;
+            _diagnostics.Write("无法读取开机自启设置；请检查当前用户的注册表访问权限。");
+        }
+    }
+
+    private void ToggleStartup()
+    {
+        try
+        {
+            _startup!.SetEnabled(!_startup.IsEnabled);
+            _startupToggle!.Checked = _startup.IsEnabled;
+            _diagnostics.Write(_startupToggle.Checked ? "已启用开机自启。" : "已关闭开机自启。");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or InvalidOperationException)
+        {
+            RefreshStartup();
+            _diagnostics.Write("无法更改开机自启设置；请检查当前用户的注册表访问权限。");
+            _tray!.ShowBalloonTip(4_000, $"{AppName} 开机自启设置失败", "无法保存设置，请检查当前用户的注册表访问权限后重试。",
+                Forms.ToolTipIcon.Warning);
+        }
     }
 
     private void ShowDiagnosticLog()

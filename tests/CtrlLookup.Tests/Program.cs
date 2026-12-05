@@ -5,11 +5,67 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Microsoft.Win32;
+using CtrlLookup;
 using CtrlLookup.Core;
 using CtrlLookup.Dictionary;
 
 var cases = new (string Name, Action Run)[]
 {
+    ("startup registration persists a quoted executable and removes only its own value", () =>
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var path = @"Software\CtrlLookup.Tests\" + Guid.NewGuid().ToString("N");
+        try
+        {
+            var startup = new StartupRegistration(@"C:\Program Files\CtrlLookup\CtrlLookup.exe", registryPath: path);
+            Equal(false, startup.IsEnabled);
+            startup.SetEnabled(false);
+            using (var missing = Registry.CurrentUser.OpenSubKey(path)) Equal(true, missing is null);
+
+            startup.SetEnabled(true);
+            var restarted = new StartupRegistration(@"C:\Program Files\CtrlLookup\CtrlLookup.exe", registryPath: path);
+            Equal(true, restarted.IsEnabled);
+            using (var key = Registry.CurrentUser.OpenSubKey(path, writable: true)!)
+            {
+                Equal("\"C:\\Program Files\\CtrlLookup\\CtrlLookup.exe\"", key.GetValue("CtrlLookup") as string);
+                Equal(RegistryValueKind.String, key.GetValueKind("CtrlLookup"));
+                key.SetValue("OtherApp", "keep");
+            }
+            restarted.SetEnabled(false);
+            restarted.SetEnabled(false);
+            Equal(false, startup.IsEnabled);
+            using var remaining = Registry.CurrentUser.OpenSubKey(path)!;
+            Equal<object?>(null, remaining.GetValue("CtrlLookup"));
+            Equal("keep", remaining.GetValue("OtherApp") as string);
+        }
+        finally { Registry.CurrentUser.DeleteSubKeyTree(path, throwOnMissingSubKey: false); }
+    }),
+    ("startup registration replaces stale paths and supports dotnet launches", () =>
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var path = @"Software\CtrlLookup.Tests\" + Guid.NewGuid().ToString("N");
+        try
+        {
+            var old = new StartupRegistration(@"C:\Old\CtrlLookup.exe", registryPath: path);
+            old.SetEnabled(true);
+            var current = new StartupRegistration(@"C:\New Folder\CtrlLookup.exe", registryPath: path);
+            Equal(false, current.IsEnabled);
+            current.SetEnabled(true);
+            Equal(false, old.IsEnabled);
+            Equal(true, current.IsEnabled);
+            Equal(true, new StartupRegistration(@"c:\new folder\ctrllookup.exe", registryPath: path).IsEnabled);
+
+            var hosted = new StartupRegistration(@"C:\Program Files\dotnet\dotnet.exe",
+                @"C:\Development Folder\CtrlLookup.dll", path);
+            hosted.SetEnabled(true);
+            Equal(true, hosted.IsEnabled);
+            using var key = Registry.CurrentUser.OpenSubKey(path)!;
+            Equal("\"C:\\Program Files\\dotnet\\dotnet.exe\" \"C:\\Development Folder\\CtrlLookup.dll\"",
+                key.GetValue("CtrlLookup") as string);
+        }
+        finally { Registry.CurrentUser.DeleteSubKeyTree(path, throwOnMissingSubKey: false); }
+    }),
     ("dictionary eligibility accepts one word and preserves internal punctuation", () =>
     {
         Equal("week", EnglishHeadword.FromSelection("  (WEEK.)\r\n"));

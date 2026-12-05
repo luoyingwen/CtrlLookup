@@ -7,6 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\..\src\CtrlLookup\StartupRegistration.cs" Link="StartupRegistration.cs" />
     <ProjectReference Include="..\..\src\CtrlLookup.Dictionary\CtrlLookup.Dictionary.csproj" />
     <ProjectReference Include="..\..\src\CtrlLookup.Core\CtrlLookup.Core.csproj" />
   </ItemGroup>
