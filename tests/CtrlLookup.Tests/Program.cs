@@ -950,7 +950,7 @@ var cases = new (string Name, Action Run)[]
         cycle.SetMode(SelectionMode.Writing);
         Equal(false, cycle.Complete(lookup, true, 160));
     }),
-    ("writing ignores pre-held Shift drags, Shift clicks and keyboard selection", () =>
+    ("writing ignores pre-held Shift drags, a single Shift-click and keyboard selection", () =>
     {
         var cycle = Cycle(SelectionMode.Writing);
         cycle.LeftDown(1, new(10, 10), true, 0);
@@ -959,11 +959,46 @@ var cases = new (string Name, Action Run)[]
         cycle.LeftDown(1, new(10, 10), true, 100);
         cycle.LeftUp(new(10, 10), 110);
         Equal<Probe?>(null, cycle.Advance(160));
-        Click(cycle, 200, new(10, 10));
-        Click(cycle, 300, new(10, 10));
-        Equal<Probe?>(null, cycle.Advance(360));
         cycle.KeyDown(KeyAction.Selection, 400);
         Equal<Probe?>(null, cycle.Advance(460));
+    }),
+    ("holding Shift through double and triple clicks opens writing until Shift is released", () =>
+    {
+        var cycle = Cycle(SelectionMode.Writing);
+        var point = new PixelPoint(10, 10);
+        cycle.LeftDown(1, point, true, 0);
+        cycle.LeftUp(point, 20);
+        Equal<Probe?>(null, cycle.Advance(60));
+        cycle.LeftDown(1, point, true, 100);
+        cycle.LeftUp(point, 120);
+        var word = cycle.Advance(152);
+        Equal<int?>(2, word?.ClickCount);
+        Equal<SelectionMode?>(SelectionMode.Writing, word?.Mode);
+        cycle.LeftDown(1, point, true, 200);
+        cycle.LeftUp(point, 220);
+        var line = cycle.Advance(252)!.Value;
+        Equal(3, line.ClickCount);
+        Equal(false, cycle.Complete(word!.Value, true, 260));
+        Equal(true, cycle.Complete(line, true, 260));
+        cycle.SetMode(SelectionMode.None);
+        Equal(false, cycle.Visible);
+        Equal(false, cycle.CanEnrich(line));
+    }),
+    ("clicking first and then tapping the activation key does not open either preview", () =>
+    {
+        var point = new PixelPoint(10, 10);
+        foreach (var mode in new[] { SelectionMode.Lookup, SelectionMode.Writing })
+        {
+            var cycle = Cycle(SelectionMode.None);
+            Click(cycle, 0, point);
+            Click(cycle, 100, point);
+            Click(cycle, 200, point);
+            cycle.SetMode(mode);
+            Equal<Probe?>(null, cycle.Advance(260));
+            cycle.SetMode(SelectionMode.None);
+            Equal<Probe?>(null, cycle.Advance(300));
+            Equal(false, cycle.Visible);
+        }
     }),
     ("preview stays visible while Ctrl is held and hides as soon as it is released", () =>
     {

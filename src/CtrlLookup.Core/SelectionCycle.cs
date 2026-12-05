@@ -70,15 +70,15 @@ public sealed class SelectionCycle(int doubleClickMs, PixelSize doubleClickRadiu
         if (_mode == SelectionMode.None || press is not { } down || down.Window != _foreground) return;
 
         var dragged = !Near(down.Position, position, dragRadius);
-        if (_mode == SelectionMode.Writing)
+        if (_mode == SelectionMode.Writing && (dragged || !down.Shift))
         {
             _clickSequence = null;
-            // A Shift-modified mouse-down can extend an existing selection in the host app.
+            // For a drag, add Shift only after mouse-down so the host starts a fresh selection.
             if (dragged && !down.Shift) Schedule(SelectionGesture.Mouse, down.Position, position, now, 32);
             return;
         }
 
-        if (dragged || down.Shift)
+        if (_mode == SelectionMode.Lookup && (dragged || down.Shift))
         {
             _clickSequence = null;
             Schedule(SelectionGesture.Mouse, down.Position, position, now, 32);

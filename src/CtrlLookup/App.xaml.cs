@@ -162,7 +162,7 @@ public partial class App : System.Windows.Application
                 Forms.ToolTipIcon.Warning);
         }
         _toggle!.Text = _active ? "暂停划词" : "恢复划词";
-        _tray!.Text = _active ? $"{AppName}（Ctrl 查词 / 拖选时按 Shift 写作）" : $"{AppName}（已暂停）";
+        _tray!.Text = _active ? $"{AppName}（Ctrl 查词 / Shift 写作）" : $"{AppName}（已暂停）";
     }
 
     private static long Now => Environment.TickCount64;
