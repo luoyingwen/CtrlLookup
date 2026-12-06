@@ -98,8 +98,7 @@ public partial class App : System.Windows.Application
         try
         {
             _startup ??= new StartupRegistration(Environment.ProcessPath
-                ?? throw new InvalidOperationException("Process path unavailable."),
-                Path.Combine(AppContext.BaseDirectory, $"{typeof(App).Assembly.GetName().Name}.dll"));
+                ?? throw new InvalidOperationException("Process path unavailable."), Assembly.GetExecutingAssembly().Location);
             _startupToggle!.Checked = _startup.IsEnabled;
             _startupToggle.Enabled = true;
         }
