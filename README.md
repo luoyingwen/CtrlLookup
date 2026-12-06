@@ -11,7 +11,7 @@ CtrlLookup 是一个 Windows 托盘工具。按住 `Ctrl` 选中文字，浮窗�
 .\dist\CtrlLookup\CtrlLookup.exe
 ```
 
-构建会先运行自动化测试，再发布应用。如需移动程序，请复制整个 `dist\CtrlLookup` 目录，不要只复制 `.exe`。从旧版 `SelectionPreview.exe` 升级时，请先从托盘退出旧版；已安装的词库可以直接使用。
+构建会先运行自动化测试，再生成 Windows x64 单文件应用 `CtrlLookup.exe` 和单文件词库安装工具。只运行应用可以单独复制 `CtrlLookup.exe`；如需保留安装或重新安装词库的功能，请复制整个 `dist\CtrlLookup` 目录。重新构建前请从托盘退出正在从该目录运行的应用，也可以用 `.\build.ps1 -DistDirectory .\dist\preview` 发布到另一目录。从旧版 `SelectionPreview.exe` 升级时，请先从托盘退出旧版；已安装的词库可以直接使用。
 
 ### macOS 快速开始
 
