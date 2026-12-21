@@ -101,8 +101,12 @@ internal sealed class SelectionReader : IDisposable
                     }
                     try
                     {
-                        automation ??= CreateAutomation();
-                        result = Read(automation, probe);
+                        result = PowerPointSelection.Read(probe);
+                        if (result is null && !Expired(probe))
+                        {
+                            automation ??= CreateAutomation();
+                            result = Read(automation, probe);
+                        }
                         if (result is not null) break;
                     }
                     catch (Exception ex) { Debug.WriteLine($"Selection provider unavailable: {ex.GetType().Name}"); }

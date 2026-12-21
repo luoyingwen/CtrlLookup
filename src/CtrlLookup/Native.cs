@@ -64,6 +64,9 @@ internal static class Native
 
     [DllImport("user32.dll")] internal static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] internal static extern nint WindowFromPoint(Point point);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    internal static extern nint FindWindowEx(nint parent, nint after, string className, string? title);
+    [DllImport("user32.dll")] internal static extern bool IsChild(nint parent, nint window);
     [DllImport("user32.dll")] internal static extern nint GetAncestor(nint hwnd, uint flags = 2);
     [DllImport("user32.dll")] internal static extern uint GetWindowThreadProcessId(nint hwnd, out uint pid);
     [DllImport("user32.dll")] internal static extern bool GetCursorPos(out Point point);
@@ -99,11 +102,18 @@ internal static class Native
 
     internal static PixelPoint? CaretPoint(nint foreground)
     {
-        var thread = GetWindowThreadProcessId(foreground, out _);
-        var info = new GuiThreadInfo { Size = (uint)Marshal.SizeOf<GuiThreadInfo>() };
-        if (thread == 0 || !GetGUIThreadInfo(thread, ref info) || info.Caret == 0 || GetAncestor(info.Caret) != foreground)
+        if (!TryGetThreadInfo(foreground, out var info) || info.Caret == 0 || GetAncestor(info.Caret) != foreground)
             return null;
         var point = new Point(info.CaretRect.Left, info.CaretRect.Top);
         return ClientToScreen(info.Caret, ref point) ? point.Pixel : null;
+    }
+
+    internal static nint FocusedWindow(nint foreground) => TryGetThreadInfo(foreground, out var info) ? info.Focus : 0;
+
+    private static bool TryGetThreadInfo(nint window, out GuiThreadInfo info)
+    {
+        var thread = GetWindowThreadProcessId(window, out _);
+        info = new GuiThreadInfo { Size = (uint)Marshal.SizeOf<GuiThreadInfo>() };
+        return thread != 0 && GetGUIThreadInfo(thread, ref info);
     }
 }
