@@ -6,7 +6,8 @@ using CtrlLookup.Dictionary;
 
 namespace CtrlLookup;
 
-internal sealed record EnrichmentResult(string Text, IReadOnlyList<PolishEdit>? Edits = null, SpellingResult? Spelling = null);
+internal sealed record EnrichmentResult(string Text, IReadOnlyList<PolishEdit>? Edits = null,
+    SpellingResult? Spelling = null, bool PolishUnchanged = false);
 
 /// <summary>Best-effort lookup and writing assistance, with at most one queued selection.</summary>
 internal sealed class SelectionEnrichment : IDisposable
@@ -126,7 +127,10 @@ internal sealed class SelectionEnrichment : IDisposable
             var reply = _client?.Assist(request, cancellation);
             if (request.Task == WritingTask.Spelling)
                 return new(reply ?? string.Empty, Spelling: SpellingResult.FromReply(request.Text, reply, _client is not null));
-            return reply is null ? null : new(reply, PolishDiff.FindEdits(request.Text, reply));
+            if (reply is null) return null;
+            if (request.Text.ReplaceLineEndings("\n") == reply.ReplaceLineEndings("\n"))
+                return new(reply, PolishUnchanged: true);
+            return new(reply, PolishDiff.FindEdits(request.Text, reply));
         }
 
         if (mode != SelectionMode.Lookup) return null;

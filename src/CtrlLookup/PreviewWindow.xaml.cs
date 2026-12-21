@@ -73,8 +73,14 @@ public partial class PreviewWindow : Window
             ShowSpelling(spelling);
         else if (mode == SelectionMode.Writing)
         {
-            // A long original can fill the card, leaving no space for the edited text below it.
-            if (result.Edits is { Count: > 0 } edits) ShowPolishedText(result.Text, edits);
+            if (result.PolishUnchanged)
+            {
+                Body.Inlines.Clear();
+                Body.Inlines.Add(new Run("No changes suggested.") { FontSize = 12, FontWeight = FontWeights.SemiBold });
+                Body.Inlines.Add(new LineBreak());
+                Body.Inlines.Add(new Run(result.Text));
+            }
+            else if (result.Edits is { Count: > 0 } edits) ShowPolishedText(result.Text, edits);
             else Body.Text = result.Text;
         }
         else
